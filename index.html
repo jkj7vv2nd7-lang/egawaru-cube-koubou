@@ -1,0 +1,800 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>絵が変わるキューブ工房 ― 牛乳パック立方体シミュレーター</title>
+<meta name="description" content="牛乳パック工作「絵が変わる立方体」をアプリで再現。帯を回して面を押し込むと絵が変わる不思議な立方体に、自分の写真や絵を登録して遊べます。実物の型紙印刷つき。">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta property="og:title" content="絵が変わるキューブ工房">
+<meta property="og:description" content="押して、回して、絵がそろう。牛乳パック立方体のシミュレーター。自分の絵柄でオリジナルキューブが作れます。">
+<meta property="og:image" content="og-image.png">
+<meta property="og:type" content="website">
+<style>
+  :root{ --ink:#2c2620; --bg:#f7f2e7; --card:#fffdf7; --brand:#e07b2a; --brand2:#f2a65a; --teal:#2a7f7f; --accent:#2e7d4f; --bad:#b0483e; --line:#e6d9c3; }
+  *{ box-sizing:border-box; }
+  html,body{ margin:0; padding:0; }
+  body{ font-family:"Hiragino Maru Gothic ProN","Hiragino Sans","Noto Sans JP",sans-serif; background:var(--bg); color:var(--ink); font-size:17px; line-height:1.55; }
+  header.top{ display:flex; align-items:center; justify-content:space-between; padding:10px 14px; background:#8a4d16; color:#fff; }
+  header.top .t{ font-weight:800; font-size:17px; }
+  header.top button{ background:rgba(255,255,255,.16); color:#fff; border:1.5px solid rgba(255,255,255,.5); border-radius:9px; padding:7px 12px; font-size:15px; font-weight:700; }
+  main{ max-width:660px; margin:0 auto; padding:14px 12px 40px; }
+  .screen{ display:none; }
+  .screen.on{ display:block; }
+  .card{ background:var(--card); border:1.5px solid var(--line); border-radius:16px; padding:16px; margin:0 0 14px; box-shadow:0 2px 8px rgba(120,80,20,.07); }
+  h2{ font-size:21px; margin:2px 0 10px; }
+  h3{ font-size:18px; margin:14px 0 6px; }
+  .btn{ display:inline-block; background:var(--brand); color:#fff; border:none; border-radius:12px; padding:12px 18px; font-size:17px; font-weight:800; cursor:pointer; margin:4px 4px 4px 0; }
+  .btn.sub{ background:#fff; color:#a35a12; border:2px solid var(--brand2); }
+  .btn.teal{ background:var(--teal); }
+  .btn.on{ background:var(--accent); color:#fff; border-color:var(--accent); }
+  .btn:disabled{ opacity:.45; }
+  .btn.sm{ padding:8px 13px; font-size:15.5px; }
+  .row{ display:flex; flex-wrap:wrap; align-items:center; gap:6px; }
+  .small{ font-size:14px; color:#6d6152; }
+  nav.tabs{ display:flex; gap:6px; flex-wrap:wrap; margin:0 0 14px; }
+  nav.tabs .btn{ flex:1; min-width:96px; }
+  #scr-title{ text-align:center; }
+  #scr-title .big{ font-size:31px; font-weight:900; color:#8a4d16; margin:10px 0 2px; }
+  #scr-title .sub{ font-size:17px; font-weight:700; color:var(--brand); }
+  /* 3D cube */
+  .stage3d{ perspective:760px; height:250px; display:flex; align-items:center; justify-content:center; overflow:hidden; touch-action:none; cursor:grab; }
+  .cube{ position:relative; width:150px; height:150px; transform-style:preserve-3d; }
+  .cface{ position:absolute; inset:0; border:2.5px solid #8a6b42; border-radius:10px; overflow:hidden; background:#fff; display:flex; align-items:center; justify-content:center; backface-visibility:hidden; }
+  .cface svg, .cface img{ width:100%; height:100%; display:block; }
+  .cface.pop{ animation:pop .38s ease; }
+  @keyframes pop{ 40%{ filter:brightness(1.25); } }
+  .cface.beltflash{ animation:bflash .45s ease; }
+  @keyframes bflash{ 40%{ filter:brightness(1.3) saturate(1.3); } }
+  /* net view */
+  .net{ display:grid; grid-template-columns:repeat(4, 76px); grid-template-rows:repeat(3, 76px); gap:5px; justify-content:center; margin:8px 0; }
+  .nface{ position:relative; border:2.5px solid #8a6b42; border-radius:9px; overflow:hidden; cursor:pointer; background:#fff; -webkit-tap-highlight-color:transparent; }
+  .nface svg, .nface img{ width:100%; height:100%; display:block; }
+  .nface .flabel{ position:absolute; top:2px; left:5px; font-size:12px; font-weight:900; color:#fff; text-shadow:0 1px 3px rgba(0,0,0,.55); z-index:2; }
+  .nface .hiddenBadge{ position:absolute; right:3px; bottom:3px; width:26px; height:26px; border:2px solid #fff; border-radius:6px; overflow:hidden; box-shadow:0 1px 4px rgba(0,0,0,.4); z-index:2; background:#fff; }
+  .nface .hiddenBadge svg, .nface .hiddenBadge img{ width:100%; height:100%; display:block; }
+  .nface.sel{ outline:4px solid var(--teal); outline-offset:1px; }
+  .nface.pop{ animation:pop .38s ease; }
+  /* belt controls */
+  .beltRow{ display:flex; align-items:center; gap:8px; margin:8px 0; flex-wrap:wrap; }
+  .beltRow .bname{ font-weight:900; width:52px; }
+  .stripMini{ display:flex; gap:4px; }
+  .stripMini .cell{ width:40px; height:40px; border:2px solid #8a6b42; border-radius:6px; overflow:hidden; position:relative; background:#fff; }
+  .stripMini .cell svg, .stripMini .cell img{ width:100%; height:100%; display:block; }
+  .stripMini .cell .vis{ position:absolute; left:2px; bottom:1px; font-size:10.5px; font-weight:900; color:#fff; text-shadow:0 1px 2px rgba(0,0,0,.6); }
+  /* design studio */
+  .pairPrev{ display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  .designBox{ border:2px solid var(--line); border-radius:12px; padding:8px; text-align:center; background:#fff; }
+  .designBox .prev{ width:110px; height:110px; margin:0 auto; border:2px solid #8a6b42; border-radius:9px; overflow:hidden; }
+  .designBox .prev svg, .designBox .prev img{ width:100%; height:100%; display:block; }
+  .presetGrid{ display:grid; grid-template-columns:repeat(auto-fill, minmax(64px, 1fr)); gap:8px; }
+  .presetGrid .p{ border:2.5px solid var(--line); border-radius:9px; overflow:hidden; cursor:pointer; background:#fff; aspect-ratio:1; }
+  .presetGrid .p svg{ width:100%; height:100%; display:block; }
+  .presetGrid .p.sel{ border-color:var(--accent); }
+  .arrStrip{ display:flex; align-items:center; gap:5px; margin:7px 0; flex-wrap:wrap; }
+  .arrStrip .cell{ width:52px; height:52px; border:2.5px solid #8a6b42; border-radius:7px; overflow:hidden; cursor:pointer; background:#fff; }
+  .arrStrip .cell svg, .arrStrip .cell img{ width:100%; height:100%; display:block; }
+  #drawCanvas{ border:2.5px solid #8a6b42; border-radius:10px; background:#fff; touch-action:none; width:300px; height:300px; max-width:100%; }
+  #photoPrev{ border:2.5px solid #8a6b42; border-radius:10px; background:#eee; touch-action:none; }
+  input[type="text"]{ font-size:16px; padding:9px 11px; border:2px solid var(--line); border-radius:9px; width:200px; max-width:70vw; }
+  input[type="range"]{ width:170px; }
+  .slotItem{ display:flex; align-items:center; gap:8px; border:1.5px solid var(--line); border-radius:10px; padding:8px 10px; margin:6px 0; background:#fff; flex-wrap:wrap; }
+  .banner{ background:#e3f2e7; border:2px solid var(--accent); border-radius:12px; padding:12px; font-size:18px; font-weight:800; text-align:center; display:none; }
+  .banner.on{ display:block; }
+  footer{ text-align:center; color:#6d6152; font-size:13px; padding:0 12px 26px; }
+  /* print */
+  #printArea{ display:none; }
+  @media print{
+    body > *:not(#printArea){ display:none !important; }
+    #printArea{ display:block !important; }
+    @page{ size:A4 portrait; margin:0; }
+  }
+  #printArea{ -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+  .pstrip{ display:flex; flex-direction:column; }
+  .ppanel{ width:58mm; height:58mm; border:0.4mm dashed #888; position:relative; overflow:hidden; }
+  .ppanel svg, .ppanel img{ width:100%; height:100%; display:block; }
+  .ppanel .pnum{ position:absolute; top:1.5mm; left:2mm; font-size:9pt; font-weight:900; color:#fff; text-shadow:0 0 3px rgba(0,0,0,.7); }
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="t">絵が変わるキューブ工房</div>
+  <button id="soundBtn" onclick="toggleSound()">🔔 音 オン</button>
+</header>
+<main>
+  <!-- title -->
+  <section id="scr-title" class="screen on">
+    <div class="card">
+      <div class="stage3d" id="titleStage" style="height:230px;cursor:default"></div>
+      <div class="big">絵が変わるキューブ工房</div>
+      <div class="sub">― 押して、回して、絵がそろう ―</div>
+      <p>牛乳パック工作「絵が変わる立方体」をアプリで再現しました。帯を回したり、面を押し込んだりすると、隠れていた絵が出てきます。6つの面を全部同じ絵にそろえてみましょう。自分の写真や絵を登録して、オリジナルキューブも作れます。</p>
+      <button class="btn" style="font-size:21px;padding:15px 32px" onclick="startApp()">▶ はじめる</button>
+      <p class="small">工作Craft連載 第7回「牛乳パックで絵が変わる立方体」とセットのアプリです。実物を作る型紙の印刷もできます。</p>
+    </div>
+  </section>
+
+  <!-- play -->
+  <section id="scr-play" class="screen">
+    <nav class="tabs">
+      <button class="btn on" onclick="show('play')">あそぶ</button>
+      <button class="btn sub" onclick="show('design')">デザイン</button>
+      <button class="btn sub" onclick="show('guide')">つくり方・印刷</button>
+    </nav>
+    <div class="card">
+      <div class="row">
+        <span class="small" style="font-weight:700">目標</span>
+        <button class="btn sm" id="goalABtn" onclick="setGoal(0)">全部を絵Aに</button>
+        <button class="btn sub sm" id="goalBBtn" onclick="setGoal(1)">全部を絵Bに</button>
+        <button class="btn sub sm" id="goalFreeBtn" onclick="setGoal(-1)">自由にあそぶ</button>
+      </div>
+      <div class="row">
+        <span class="small" style="font-weight:700">パズル</span>
+        <button class="btn sub sm" onclick="startPuzzle(1)">やさしい</button>
+        <button class="btn sub sm" onclick="startPuzzle(2)">ふつう</button>
+        <button class="btn sub sm" onclick="startPuzzle(3)">むずかしい</button>
+        <span class="small" id="recordLine"></span>
+      </div>
+      <p style="font-size:19px;font-weight:800;margin:8px 0 2px" id="statusLine">手数 0 ・ 0秒</p>
+      <p class="small" id="hintLine" style="min-height:21px"></p>
+      <div class="banner" id="clearBanner">🎉 そろいました！</div>
+      <div class="row">
+        <button class="btn teal sm" onclick="giveHint()">💡 ヒント</button>
+        <button class="btn sub sm" onclick="undoMove()">↩ もどす</button>
+        <button class="btn sub sm" onclick="resetCube()">最初の形に</button>
+      </div>
+    </div>
+    <div class="card">
+      <h2>3Dで見る</h2>
+      <div class="stage3d" id="playStage"></div>
+      <div class="row" style="justify-content:center">
+        <button class="btn sub sm" id="spinBtn" onclick="toggleSpin()">🔄 自動回転 オン</button>
+        <span class="small">ドラッグで向きを変えられます</span>
+      </div>
+    </div>
+    <div class="card">
+      <h2>6つの面（タップで押し込む）</h2>
+      <div class="net" id="netView"></div>
+      <p class="small">右下の小さい絵は、その面の内側に隠れている絵です。面を押し込むと、表と内側が入れ替わります。</p>
+    </div>
+    <div class="card">
+      <h2>帯を回す</h2>
+      <div id="beltControls"></div>
+      <p class="small">帯は3本あります。帯を回すと、その帯の4つの絵がぐるっと移動します。帯の並び（左→右）が、面の位置の順番です。小さい「表／内」の字は、その場所で帯が表に出ているか内側かの印です。</p>
+    </div>
+  </section>
+
+  <!-- design -->
+  <section id="scr-design" class="screen">
+    <nav class="tabs">
+      <button class="btn sub" onclick="show('play')">あそぶ</button>
+      <button class="btn on" onclick="show('design')">デザイン</button>
+      <button class="btn sub" onclick="show('guide')">つくり方・印刷</button>
+    </nav>
+    <div class="card">
+      <h2>いまの絵柄（AとB）</h2>
+      <div class="pairPrev">
+        <div class="designBox"><div class="prev" id="prevA"></div><div style="font-weight:900;margin-top:6px">絵A</div><div class="small" id="nameA"></div></div>
+        <div class="designBox"><div class="prev" id="prevB"></div><div style="font-weight:900;margin-top:6px">絵B</div><div class="small" id="nameB"></div></div>
+      </div>
+      <h3>おすすめの組み合わせ</h3>
+      <div class="row" id="pairBtns"></div>
+    </div>
+    <div class="card">
+      <h2>絵柄ライブラリ</h2>
+      <p class="small">絵を選んで、AかBに登録します。</p>
+      <div class="presetGrid" id="presetGrid"></div>
+      <div class="row" style="margin-top:10px">
+        <button class="btn sm" onclick="applyPresetTo(0)">選んだ絵を A に</button>
+        <button class="btn sm" onclick="applyPresetTo(1)">選んだ絵を B に</button>
+      </div>
+    </div>
+    <div class="card">
+      <h2>写真を使う</h2>
+      <p class="small">写真を選ぶと、正方形の枠に合わせて調整できます（ドラッグで位置、スライダーで大きさ）。</p>
+      <input type="file" id="photoFile" accept="image/*" style="display:none">
+      <div class="row"><button class="btn sub sm" onclick="document.getElementById('photoFile').click()">📷 写真を選ぶ</button></div>
+      <div id="photoEditor" style="display:none;margin-top:10px">
+        <canvas id="photoPrev" width="300" height="300"></canvas>
+        <div class="row"><span class="small">大きさ</span><input type="range" id="photoScale" min="20" max="300" value="100"></div>
+        <div class="row">
+          <button class="btn sm" onclick="applyPhotoTo(0)">この写真を A に</button>
+          <button class="btn sm" onclick="applyPhotoTo(1)">この写真を B に</button>
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <h2>絵を描く</h2>
+      <canvas id="drawCanvas" width="400" height="400"></canvas>
+      <div class="row" id="drawColors" style="margin-top:8px"></div>
+      <div class="row">
+        <button class="btn sub sm" onclick="setDrawTool('pen')">✏️ ペン</button>
+        <button class="btn sub sm" onclick="setDrawTool('eraser')">消しゴム</button>
+        <button class="btn sub sm" onclick="stampDraw('star')">★ スタンプ</button>
+        <button class="btn sub sm" onclick="stampDraw('heart')">♥ スタンプ</button>
+        <button class="btn sub sm" onclick="stampDraw('circle')">● スタンプ</button>
+      </div>
+      <div class="row">
+        <input type="text" id="drawText" placeholder="入れる文字" maxlength="6">
+        <button class="btn sub sm" onclick="drawTextNow()">文字を入れる</button>
+        <button class="btn sub sm" onclick="clearDraw()">まっさらに</button>
+      </div>
+      <div class="row">
+        <button class="btn sm" onclick="applyDrawTo(0)">この絵を A に</button>
+        <button class="btn sm" onclick="applyDrawTo(1)">この絵を B に</button>
+      </div>
+    </div>
+    <div class="card">
+      <h2>帯の並び（展開図エディタ）</h2>
+      <p class="small">12か所の絵の並びです。マスをタップすると A／B が切り替わります。この並びが「全部A／全部Bにそろえられるか」を決める決め手です。</p>
+      <div id="arrEditor"></div>
+      <p id="arrInfo" style="font-weight:700"></p>
+      <div class="row"><button class="btn sub sm" onclick="resetArrangement()">記事の並びに戻す</button></div>
+    </div>
+    <div class="card">
+      <h2>デザインの保存</h2>
+      <div class="row">
+        <input type="text" id="slotName" placeholder="名前（例：孫の写真）" maxlength="20">
+        <button class="btn sm" onclick="saveSlot()">保存する</button>
+      </div>
+      <div id="slotList"></div>
+      <p class="small">保存はこの端末の中だけです。写真そのものが外に送られることはありません。</p>
+    </div>
+  </section>
+
+  <!-- guide -->
+  <section id="scr-guide" class="screen">
+    <nav class="tabs">
+      <button class="btn sub" onclick="show('play')">あそぶ</button>
+      <button class="btn sub" onclick="show('design')">デザイン</button>
+      <button class="btn on" onclick="show('guide')">つくり方・印刷</button>
+    </nav>
+    <div class="card">
+      <h2>実物の作り方（あらまし）</h2>
+      <p>工作Craft連載 第7回「牛乳パックで絵が変わる立方体」の工作です。牛乳パック1本を開いて幅6.3cmの帯を3本作り、12か所に2種類の絵を描いて、輪にして組み合わせると立方体になります。詳しい手順と実寸型紙は、連載記事をご覧ください。</p>
+      <p><b>並びの決め手</b>：帯aは「A B B B」、帯bは「A A B B」、帯cは「A A A B」（左から）。この並びだと、絵Aが6つ・絵Bが6つになり、根気よく動かすと6面全部をAにもBにもそろえることができます。このアプリの最初の並びも、この記事の並びです。</p>
+      <p><b>教室での例題</b>：最初の形からだと、全部A（まる）にそろえる最短は5手、全部B（ほし）は3手です（アプリのヒントでも確かめられます）。「どちらが早くそろえるか競争」「時間を計って自分の記録に挑戦」が、記事でも紹介されている遊び方です。</p>
+      <p class="small">出典：千葉県野田市公式サイト「キューブパズル」を参考に、連載記事で寸法と図を独自に作成したものです。</p>
+    </div>
+    <div class="card">
+      <h2>紙で作る型紙を印刷</h2>
+      <p>いまの絵柄と並びで、紙工作用の型紙（1辺58mmの立方体用）をA4縦1枚に印刷します。印刷された5cmの線が実測で5cmなら、正しい大きさです。帯は縦に並んでいて、上から順が記事の「左→右」と同じ順番です。各帯のいちばん下のマスには、輪にするときのテープ位置を示しています。</p>
+      <p class="small">牛乳パック版（1辺63mm）を作るときは、連載記事の型紙をお使いください。並びはこのアプリの「帯の並び」と同じです。</p>
+      <button class="btn" onclick="printTemplate()">🖨 型紙を印刷する</button>
+    </div>
+  </section>
+</main>
+<footer>絵が変わるキューブ工房 ― 工作Craft連載 第7回とセットのアプリです</footer>
+<div id="printArea"></div>
+
+<script>
+"use strict";
+/* ================= core model (verified by BFS) =================
+   Faces: U,D,F,B,R,L. Belts (cyclic face order):
+   a:[U,F,D,B] b:[F,R,B,L] c:[U,R,D,L]
+   state: off{belt} 0..3, top{face} = belt visible at that face.
+   panel at face for belt = arrangement[belt][(faceIndex - off + 4) % 4] */
+const FACES = ["U", "D", "F", "B", "R", "L"];
+const FACE_JA = { U: "上", D: "下", F: "前", B: "後ろ", R: "右", L: "左" };
+const BELTS = { a: ["U", "F", "D", "B"], b: ["F", "R", "B", "L"], c: ["U", "R", "D", "L"] };
+const FACE_BELTS = {};
+for (const b of Object.keys(BELTS)) for (const f of BELTS[b]) (FACE_BELTS[f] = FACE_BELTS[f] || []).push(b);
+const ARTICLE_ARR = { a: [0, 1, 1, 1], b: [0, 0, 1, 1], c: [0, 0, 0, 1] };
+const START_TOP = { U: "a", D: "c", F: "a", B: "b", R: "b", L: "c" };
+
+let arrangement = JSON.parse(JSON.stringify(ARTICLE_ARR));
+function panelAt(state, belt, face) {
+  const idx = BELTS[belt].indexOf(face);
+  return arrangement[belt][(idx - state.off[belt] + 4) % 4];
+}
+function visibleAt(state, face) { return panelAt(state, state.top[face], face); }
+function hiddenAt(state, face) {
+  const other = FACE_BELTS[face].find(b => b !== state.top[face]);
+  return panelAt(state, other, face);
+}
+function startState() { return { off: { a: 0, b: 0, c: 0 }, top: Object.assign({}, START_TOP) }; }
+function cloneState(s) { return { off: Object.assign({}, s.off), top: Object.assign({}, s.top) }; }
+function stateKey(s) { return s.off.a + "," + s.off.b + "," + s.off.c + "|" + FACES.map(f => s.top[f]).join(""); }
+function applyMove(state, mv) {
+  const s = cloneState(state);
+  if (mv.type === "rot") s.off[mv.belt] = (s.off[mv.belt] + mv.dir + 4) % 4;
+  else if (mv.type === "push") s.top[mv.face] = FACE_BELTS[mv.face].find(b => b !== s.top[mv.face]);
+  return s;
+}
+function allMoves() {
+  const ms = [];
+  for (const b of ["a", "b", "c"]) for (const d of [1, -1]) ms.push({ type: "rot", belt: b, dir: d });
+  for (const f of FACES) ms.push({ type: "push", face: f });
+  return ms;
+}
+function isGoal(state, g) { return FACES.every(f => visibleAt(state, f) === g); }
+/* BFS shortest path to goal; returns move list or null */
+function solvePath(from, goal) {
+  if (isGoal(from, goal)) return [];
+  const prev = new Map(); const sk = stateKey(from); prev.set(sk, null);
+  const q = [from];
+  while (q.length) {
+    const cur = q.shift(); const ck = stateKey(cur);
+    for (const mv of allMoves()) {
+      const ns = applyMove(cur, mv); const nk = stateKey(ns);
+      if (prev.has(nk)) continue;
+      prev.set(nk, { from: ck, mv });
+      if (isGoal(ns, goal)) {
+        const path = []; let k = nk;
+        while (prev.get(k)) { path.unshift(prev.get(k).mv); k = prev.get(k).from; }
+        return path;
+      }
+      q.push(ns);
+    }
+  }
+  return null;
+}
+function reachableGoals(arr) {
+  const saved = arrangement; arrangement = arr;
+  const s = startState();
+  const res = { toA: solvePath(s, 0) !== null, toB: solvePath(s, 1) !== null };
+  arrangement = saved;
+  return res;
+}
+function moveText(mv) {
+  if (mv.type === "rot") return "帯" + mv.belt + " を" + (mv.dir === 1 ? "右" : "左") + "へ回す";
+  return FACE_JA[mv.face] + "の面を押し込む";
+}
+/* ================= audio (proven audible band) ================= */
+let soundOn = true, AC = null;
+function ac() { if (!AC) { try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {} } if (AC && AC.state === "suspended") AC.resume(); return AC; }
+function tone(freq, t0, dur, type, vol) {
+  if (!soundOn) return; const c = ac(); if (!c) return;
+  const o = c.createOscillator(), g = c.createGain();
+  o.type = type || "triangle"; o.frequency.value = freq;
+  const st = c.currentTime + t0;
+  g.gain.setValueAtTime(0.0001, st);
+  g.gain.exponentialRampToValueAtTime(vol || 0.22, st + 0.015);
+  g.gain.exponentialRampToValueAtTime(0.0001, st + dur);
+  o.connect(g); g.connect(c.destination); o.start(st); o.stop(st + dur + 0.05);
+}
+function sndTap() { tone(1250, 0, 0.09, "triangle", 0.18); }
+function sndRot() { tone(900, 0, 0.1, "sine", 0.15); tone(1180, 0.06, 0.1, "sine", 0.15); tone(1420, 0.12, 0.14, "sine", 0.16); }
+function sndPush() { tone(1310, 0, 0.08, "triangle", 0.22); tone(1560, 0.05, 0.12, "triangle", 0.18); }
+function sndFanfare() { [1318, 1568, 2093, 2637].forEach((f, i) => tone(f, i * 0.1, 0.26, "triangle", 0.22)); }
+function toggleSound() { soundOn = !soundOn; document.getElementById("soundBtn").textContent = soundOn ? "🔔 音 オン" : "🔕 音 オフ"; if (soundOn) sndTap(); }
+/* ================= designs ================= */
+function svgWrap(bg, inner) { return `<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg"><rect width="100" height="100" fill="${bg}"/>${inner}</svg>`; }
+const PRESETS = {
+  maru: { name: "まる", svg: () => svgWrap("#fdf6ec", `<circle cx="50" cy="50" r="30" fill="#d23b2e"/><circle cx="50" cy="50" r="30" fill="none" stroke="#a02318" stroke-width="3"/>`) },
+  hoshi: { name: "ほし", svg: () => svgWrap("#fdf6ec", `<path d="M50 16 L61 39 L86 41 L66 57 L73 82 L50 67 L27 82 L34 57 L14 41 L39 39 Z" fill="#f2b705" stroke="#c78f04" stroke-width="3" stroke-linejoin="round"/>`) },
+  neko: { name: "ねこ", svg: () => svgWrap("#fdeef4", `<path d="M26 34 L22 14 L42 24 Q50 21 58 24 L78 14 L74 34 Q84 44 82 58 Q80 84 50 84 Q20 84 18 58 Q16 44 26 34Z" fill="#f5a96b" stroke="#8a5a24" stroke-width="3"/><circle cx="38" cy="54" r="4" fill="#2c2620"/><circle cx="62" cy="54" r="4" fill="#2c2620"/><path d="M45 64 Q50 68 55 64" stroke="#2c2620" stroke-width="3" fill="none" stroke-linecap="round"/><path d="M14 52 L30 56 M14 64 L30 62 M86 52 L70 56 M86 64 L70 62" stroke="#8a5a24" stroke-width="2.4"/>`) },
+  inu: { name: "いぬ", svg: () => svgWrap("#eef6fd", `<ellipse cx="24" cy="42" rx="9" ry="20" fill="#8a5a24" transform="rotate(14 24 42)"/><ellipse cx="76" cy="42" rx="9" ry="20" fill="#8a5a24" transform="rotate(-14 76 42)"/><circle cx="50" cy="52" r="30" fill="#d9a05f"/><circle cx="39" cy="48" r="4" fill="#2c2620"/><circle cx="61" cy="48" r="4" fill="#2c2620"/><ellipse cx="50" cy="60" rx="7" ry="5.5" fill="#2c2620"/><path d="M50 65 L50 70 M50 70 Q42 76 38 70 M50 70 Q58 76 62 70" stroke="#2c2620" stroke-width="2.6" fill="none" stroke-linecap="round"/>`) },
+  ringo: { name: "りんご", svg: () => svgWrap("#f3faee", `<path d="M50 30 Q54 16 68 12 Q66 26 54 30" fill="#2e7d4f"/><path d="M50 32 C30 18 12 36 16 56 C19 76 36 88 50 84 C64 88 81 76 84 56 C88 36 70 18 50 32Z" fill="#d23b2e"/><ellipse cx="36" cy="50" rx="6" ry="10" fill="#ff9d8f" opacity="0.7"/>`) },
+  mikan: { name: "みかん", svg: () => svgWrap("#fff7ea", `<circle cx="50" cy="56" r="32" fill="#f28c28"/><path d="M50 26 Q52 16 62 13 Q61 24 52 27" fill="#2e7d4f"/><circle cx="50" cy="27" r="3.4" fill="#b95f06"/><circle cx="38" cy="48" r="1.8" fill="#d96f06"/><circle cx="60" cy="66" r="1.8" fill="#d96f06"/><circle cx="64" cy="44" r="1.8" fill="#d96f06"/>`) },
+  sakura: { name: "さくら", svg: () => svgWrap("#fdf0f3", `<g fill="#f49ac1" stroke="#d96a9b" stroke-width="2"><path d="M50 50 C40 34 44 20 50 12 C56 20 60 34 50 50Z"/><path d="M50 50 C34 44 22 48 14 54 C24 62 40 62 50 50Z"/><path d="M50 50 C36 60 34 72 38 82 C50 78 54 62 50 50Z"/><path d="M50 50 C64 60 66 72 62 82 C50 78 46 62 50 50Z"/><path d="M50 50 C66 44 78 48 86 54 C76 62 60 62 50 50Z"/></g><circle cx="50" cy="52" r="6" fill="#f7d154"/>`) },
+  momiji: { name: "もみじ", svg: () => svgWrap("#fdf3ea", `<path d="M50 88 L50 62 M50 60 L28 44 L38 42 L24 28 L38 30 L36 14 L46 26 L50 8 L54 26 L64 14 L62 30 L76 28 L62 42 L72 44 L50 60Z" fill="#d2542a" stroke="#a83c1c" stroke-width="2.4" stroke-linejoin="round"/>`) },
+  taiyo: { name: "たいよう", svg: () => svgWrap("#eaf6fd", `<g stroke="#f2b705" stroke-width="5" stroke-linecap="round"><path d="M50 6 L50 18 M50 82 L50 94 M6 50 L18 50 M82 50 L94 50 M19 19 L27 27 M73 73 L81 81 M81 19 L73 27 M27 73 L19 81"/></g><circle cx="50" cy="50" r="21" fill="#ffd23e" stroke="#e0a800" stroke-width="3"/><circle cx="43" cy="47" r="2.6" fill="#8a6d00"/><circle cx="57" cy="47" r="2.6" fill="#8a6d00"/><path d="M42 57 Q50 63 58 57" stroke="#8a6d00" stroke-width="3" fill="none" stroke-linecap="round"/>`) },
+  tsuki: { name: "つき", svg: () => svgWrap("#232946", `<path d="M64 12 A38 38 0 1 0 64 88 A30 30 0 1 1 64 12Z" fill="#f7d154"/><circle cx="30" cy="26" r="2.4" fill="#fff"/><circle cx="76" cy="70" r="2" fill="#fff"/><circle cx="24" cy="66" r="1.8" fill="#fff"/>`) },
+  heart: { name: "ハート", svg: () => svgWrap("#fdf0f3", `<path d="M50 84 C20 62 14 44 22 30 C29 18 46 20 50 34 C54 20 71 18 78 30 C86 44 80 62 50 84Z" fill="#e5537a" stroke="#b72e54" stroke-width="3"/>`) },
+  yuki: { name: "ゆき", svg: () => svgWrap("#e8f2fb", `<g stroke="#5b9bd5" stroke-width="4" stroke-linecap="round"><path d="M50 10 L50 90 M15 30 L85 70 M85 30 L15 70"/><path d="M50 10 L40 22 M50 10 L60 22 M50 90 L40 78 M50 90 L60 78 M15 30 L29 32 M15 30 L17 44 M85 70 L71 68 M85 70 L83 56 M85 30 L83 44 M85 30 L71 32 M15 70 L17 56 M15 70 L29 68"/></g>`) },
+  suji1: { name: "数字の1", svg: () => svgWrap("#fdf6ec", `<text x="50" y="72" font-size="62" font-weight="900" text-anchor="middle" fill="#2a7f7f" font-family="sans-serif">1</text>`) },
+  suji2: { name: "数字の2", svg: () => svgWrap("#fdf6ec", `<text x="50" y="72" font-size="62" font-weight="900" text-anchor="middle" fill="#e07b2a" font-family="sans-serif">2</text>`) },
+};
+const PAIRS = [
+  ["maru", "hoshi", "まる＆ほし（記事の絵）"], ["neko", "inu", "ねこ＆いぬ"], ["ringo", "mikan", "りんご＆みかん"],
+  ["sakura", "momiji", "さくら＆もみじ"], ["taiyo", "tsuki", "たいよう＆つき"], ["heart", "yuki", "ハート＆ゆき"], ["suji1", "suji2", "数字 1＆2"],
+];
+let designs = [{ kind: "preset", id: "maru" }, { kind: "preset", id: "hoshi" }];
+function designHTML(d) {
+  if (d.kind === "preset") return PRESETS[d.id].svg();
+  return `<img src="${d.data}" alt="">`;
+}
+function designName(d) { return d.kind === "preset" ? PRESETS[d.id].name : (d.name || "カスタム"); }
+
+/* ================= game state ================= */
+let cube = startState();
+let goal = 0;               // 0 = all A, 1 = all B, -1 = free
+let history = [];
+let moveCount = 0, startTime = null, timerId = null, cleared = false;
+let puzzle = null;          // {level, goal, minMoves}
+function show(name) {
+  document.querySelectorAll(".screen").forEach(s => s.classList.remove("on"));
+  document.getElementById("scr-" + name).classList.add("on");
+  window.scrollTo(0, 0);
+}
+function startApp() { sndTap(); show("play"); }
+function setGoal(g) {
+  goal = g; puzzle = null; cleared = false;
+  document.getElementById("goalABtn").className = "btn sm" + (g === 0 ? "" : " sub");
+  document.getElementById("goalBBtn").className = "btn sm" + (g === 1 ? "" : " sub");
+  document.getElementById("goalFreeBtn").className = "btn sm" + (g === -1 ? "" : " sub");
+  document.getElementById("hintLine").textContent = "";
+  checkClear();
+  renderRecords();
+}
+function elapsedSec() { return startTime ? Math.floor((Date.now() - startTime) / 1000) : 0; }
+function tickTimer() {
+  document.getElementById("statusLine").textContent =
+    "手数 " + moveCount + " ・ " + elapsedSec() + "秒" + (puzzle ? "（パズル：最短 " + puzzle.minMoves + " 手）" : "");
+}
+function startTimerIfNeeded() {
+  if (!startTime) { startTime = Date.now(); timerId = setInterval(tickTimer, 500); }
+}
+function stopTimer() { if (timerId) clearInterval(timerId); timerId = null; }
+function doMove(mv, silent) {
+  history.push(cloneState(cube));
+  cube = applyMove(cube, mv);
+  moveCount++;
+  startTimerIfNeeded();
+  if (!silent) { if (mv.type === "rot") sndRot(); else sndPush(); }
+  renderCube(mv);
+  tickTimer();
+  checkClear();
+}
+function undoMove() {
+  if (!history.length) return;
+  cube = history.pop(); moveCount = Math.max(0, moveCount - 1); cleared = false;
+  document.getElementById("clearBanner").classList.remove("on");
+  sndTap(); renderCube(null); tickTimer();
+}
+function resetCube() {
+  cube = startState(); history = []; moveCount = 0; startTime = null; stopTimer(); cleared = false; puzzle = null;
+  document.getElementById("clearBanner").classList.remove("on");
+  document.getElementById("hintLine").textContent = "";
+  sndTap(); renderCube(null); tickTimer();
+}
+function checkClear() {
+  if (goal < 0 || cleared) return;
+  if (isGoal(cube, goal)) {
+    cleared = true; stopTimer();
+    const b = document.getElementById("clearBanner");
+    b.textContent = "🎉 そろいました！" + moveCount + "手 ・ " + elapsedSec() + "秒" + (puzzle ? "（最短 " + puzzle.minMoves + " 手）" : "");
+    b.classList.add("on");
+    sndFanfare();
+    if (puzzle) saveRecord(puzzle.level, moveCount, elapsedSec());
+    renderRecords();
+  }
+}
+function giveHint() {
+  if (goal < 0) { document.getElementById("hintLine").textContent = "ヒントは、目標（全部を絵A／絵B）を選ぶと使えます。"; return; }
+  const path = solvePath(cube, goal);
+  if (!path) { document.getElementById("hintLine").textContent = "この並びでは、目標の絵に全部そろえることができません（デザイン画面で並びを確認してください）。"; return; }
+  if (!path.length) { document.getElementById("hintLine").textContent = "もうそろっています。"; return; }
+  document.getElementById("hintLine").textContent = "💡 次の一手：" + moveText(path[0]) + "（最短あと " + path.length + " 手）";
+  sndTap();
+}
+/* ================= puzzle mode ================= */
+const LEVELS = { 1: [3, 5], 2: [6, 9], 3: [10, 12] };
+function startPuzzle(level) {
+  const [lo, hi] = LEVELS[level];
+  let best = null;
+  for (let t = 0; t < 300; t++) {
+    let s = startState();
+    let last = null;
+    const n = 14 + Math.floor(Math.random() * 8);
+    for (let i = 0; i < n; i++) {
+      const ms = allMoves().filter(m => JSON.stringify(m) !== JSON.stringify(last));
+      const mv = ms[Math.floor(Math.random() * ms.length)];
+      s = applyMove(s, mv); last = mv;
+    }
+    const g = Math.random() < 0.5 ? 0 : 1;
+    const path = solvePath(s, g);
+    if (path && path.length >= lo && path.length <= hi) { best = { s, g, min: path.length }; break; }
+    if (path && !best) best = { s, g, min: path.length };
+  }
+  if (!best) return;
+  cube = best.s; goal = best.g; history = []; moveCount = 0; startTime = null; stopTimer(); cleared = false;
+  puzzle = { level, goal: best.g, minMoves: best.min };
+  document.getElementById("goalABtn").className = "btn sm" + (goal === 0 ? "" : " sub");
+  document.getElementById("goalBBtn").className = "btn sm" + (goal === 1 ? "" : " sub");
+  document.getElementById("goalFreeBtn").className = "btn sm sub";
+  document.getElementById("clearBanner").classList.remove("on");
+  document.getElementById("hintLine").textContent = "パズル開始！全部を絵" + (goal === 0 ? "A" : "B") + "にそろえましょう（最短 " + best.min + " 手）。";
+  sndFanfare(); renderCube(null); tickTimer(); renderRecords();
+}
+function saveRecord(level, moves, sec) {
+  let rec = {};
+  try { rec = JSON.parse(localStorage.getItem("egawaru-cube-records-v1") || "{}"); } catch (e) {}
+  const key = "lv" + level;
+  if (!rec[key] || moves < rec[key].moves || (moves === rec[key].moves && sec < rec[key].sec)) rec[key] = { moves, sec };
+  try { localStorage.setItem("egawaru-cube-records-v1", JSON.stringify(rec)); } catch (e) {}
+}
+function renderRecords() {
+  let rec = {};
+  try { rec = JSON.parse(localStorage.getItem("egawaru-cube-records-v1") || "{}"); } catch (e) {}
+  const parts = [];
+  for (const lv of [1, 2, 3]) if (rec["lv" + lv]) parts.push(["やさしい", "ふつう", "むずかしい"][lv - 1] + " 最速 " + rec["lv" + lv].moves + "手・" + rec["lv" + lv].sec + "秒");
+  document.getElementById("recordLine").textContent = parts.length ? "🏆 " + parts.join(" ／ ") : "";
+}
+/* ================= rendering ================= */
+const NET_POS = { U: [1, 0], L: [0, 1], F: [1, 1], R: [2, 1], B: [3, 1], D: [1, 2] };
+function renderCube(lastMove) {
+  // net
+  const net = document.getElementById("netView");
+  net.innerHTML = FACES.map(f => {
+    const [cx, cy] = NET_POS[f];
+    return `<div class="nface" data-face="${f}" style="grid-column:${cx + 1};grid-row:${cy + 1}" onclick="pushFace('${f}')" title="${FACE_JA[f]}の面">
+      <span class="flabel">${FACE_JA[f]}</span>${designHTML(designs[visibleAt(cube, f)])}
+      <span class="hiddenBadge">${designHTML(designs[hiddenAt(cube, f)])}</span></div>`;
+  }).join("");
+  // 3D faces
+  document.querySelectorAll("#playStage .cface, #titleStage .cface").forEach(el => {
+    const f = el.dataset.face;
+    el.innerHTML = designHTML(designs[visibleAt(cube, f)]);
+    el.classList.remove("pop", "beltflash");
+  });
+  if (lastMove) {
+    const sel = lastMove.type === "push" ? [lastMove.face] : BELTS[lastMove.belt];
+    document.querySelectorAll("#playStage .cface").forEach(el => {
+      if (sel.includes(el.dataset.face)) { void el.offsetWidth; el.classList.add(lastMove.type === "push" ? "pop" : "beltflash"); }
+    });
+    const nf = document.querySelector(`#netView .nface[data-face="${lastMove.type === "push" ? lastMove.face : ""}"]`);
+    if (nf && lastMove.type === "push") { void nf.offsetWidth; nf.classList.add("pop"); }
+  }
+  // belt controls
+  document.getElementById("beltControls").innerHTML = ["a", "b", "c"].map(b => {
+    const cells = BELTS[b].map(f => {
+      const d = panelAt(cube, b, f);
+      const isTop = cube.top[f] === b;
+      return `<div class="cell">${designHTML(designs[d])}<span class="vis">${isTop ? "表" : "内"}</span></div>`;
+    }).join("");
+    return `<div class="beltRow"><span class="bname">帯${b}</span>
+      <button class="btn sub sm" onclick="doMove({type:'rot',belt:'${b}',dir:-1})">◀ 回す</button>
+      <div class="stripMini">${cells}</div>
+      <button class="btn sub sm" onclick="doMove({type:'rot',belt:'${b}',dir:1})">回す ▶</button></div>`;
+  }).join("");
+}
+function pushFace(f) { doMove({ type: "push", face: f }); }
+/* 3D cube construction + orbit */
+let view = { x: -22, y: -28 }, spinning = true, spinRaf = null;
+function buildCube(stageId) {
+  const stage = document.getElementById(stageId);
+  const t = {
+    U: "rotateX(90deg)", D: "rotateX(-90deg)", F: "rotateY(0deg)",
+    B: "rotateY(180deg)", R: "rotateY(90deg)", L: "rotateY(-90deg)",
+  };
+  stage.innerHTML = `<div class="cube">` + FACES.map(f =>
+    `<div class="cface" data-face="${f}" style="transform:${t[f]} translateZ(75px)"></div>`).join("") + `</div>`;
+  return stage.querySelector(".cube");
+}
+let playCubeEl = null, titleCubeEl = null;
+function applyView() {
+  const tr = `rotateX(${view.x}deg) rotateY(${view.y}deg)`;
+  if (playCubeEl) playCubeEl.style.transform = tr;
+  if (titleCubeEl) titleCubeEl.style.transform = tr;
+}
+function spinLoop() {
+  if (!spinning) return;
+  view.y += 0.35; applyView();
+  spinRaf = requestAnimationFrame(spinLoop);
+}
+function toggleSpin() {
+  spinning = !spinning;
+  document.getElementById("spinBtn").textContent = spinning ? "🔄 自動回転 オン" : "🔄 自動回転 オフ";
+  if (spinning) spinLoop();
+}
+(function initOrbit() {
+  const stage = document.getElementById("playStage");
+  let drag = null;
+  stage.addEventListener("pointerdown", e => { drag = { x: e.clientX, y: e.clientY }; });
+  window.addEventListener("pointermove", e => {
+    if (!drag) return;
+    view.y += (e.clientX - drag.x) * 0.45;
+    view.x -= (e.clientY - drag.y) * 0.45;
+    view.x = Math.max(-80, Math.min(80, view.x));
+    drag = { x: e.clientX, y: e.clientY };
+    applyView();
+  });
+  window.addEventListener("pointerup", () => { drag = null; });
+})();
+
+/* ================= design studio ================= */
+let selectedPreset = "maru";
+function renderDesignUI() {
+  document.getElementById("prevA").innerHTML = designHTML(designs[0]);
+  document.getElementById("prevB").innerHTML = designHTML(designs[1]);
+  document.getElementById("nameA").textContent = designName(designs[0]);
+  document.getElementById("nameB").textContent = designName(designs[1]);
+  document.getElementById("presetGrid").innerHTML = Object.keys(PRESETS).map(id =>
+    `<div class="p${id === selectedPreset ? " sel" : ""}" data-preset="${id}" onclick="selectPreset('${id}')" title="${PRESETS[id].name}">${PRESETS[id].svg()}</div>`).join("");
+  renderArrangement();
+}
+function selectPreset(id) { selectedPreset = id; sndTap(); renderDesignUI(); }
+function applyPresetTo(idx) { designs[idx] = { kind: "preset", id: selectedPreset }; sndPush(); renderDesignUI(); renderCube(null); }
+function renderPairs() {
+  document.getElementById("pairBtns").innerHTML = PAIRS.map(([a, b, label], i) =>
+    `<button class="btn sub sm" onclick="applyPair(${i})">${label}</button>`).join("");
+}
+function applyPair(i) {
+  const [a, b] = PAIRS[i];
+  designs = [{ kind: "preset", id: a }, { kind: "preset", id: b }];
+  sndPush(); renderDesignUI(); renderCube(null);
+}
+/* arrangement editor */
+function renderArrangement() {
+  const el = document.getElementById("arrEditor");
+  el.innerHTML = ["a", "b", "c"].map(b =>
+    `<div class="arrStrip"><span class="bname" style="font-weight:900;width:40px">帯${b}</span>` +
+    arrangement[b].map((d, i) => `<div class="cell" onclick="toggleArr('${b}',${i})">${designHTML(designs[d])}</div>`).join("") + `</div>`).join("");
+  const counts = [0, 1].map(d => ["a", "b", "c"].reduce((n, b) => n + arrangement[b].filter(x => x === d).length, 0));
+  const reach = reachableGoals(arrangement);
+  let msg = `絵A ${counts[0]}個 ・ 絵B ${counts[1]}個　`;
+  if (counts[0] < 6 || counts[1] < 6) msg += "⚠ 6面そろえるには、どちらの絵も6個必要です。";
+  else if (reach.toA && reach.toB) msg += "✅ どちらの絵にも全部そろえることができます。";
+  else msg += "⚠ この並びでは " + (!reach.toA && !reach.toB ? "どちらの絵も" : !reach.toA ? "絵Aは" : "絵Bは") + "全部そろえることができません。並びを変えてみましょう。";
+  document.getElementById("arrInfo").textContent = msg;
+}
+function toggleArr(b, i) {
+  arrangement[b][i] = arrangement[b][i] === 0 ? 1 : 0;
+  sndTap(); renderArrangement(); renderCube(null);
+}
+function resetArrangement() {
+  arrangement = JSON.parse(JSON.stringify(ARTICLE_ARR));
+  sndPush(); renderArrangement(); renderCube(null);
+}
+/* photo design */
+let photoImg = null, photoPos = { x: 0, y: 0 }, photoScale = 1, photoBase = 1;
+document.getElementById("photoFile").addEventListener("change", e => {
+  const file = e.target.files[0]; if (!file) return;
+  const img = new Image();
+  img.onload = () => {
+    photoImg = img;
+    photoBase = Math.max(300 / img.width, 300 / img.height);
+    photoScale = 1; photoPos = { x: (300 - img.width * photoBase) / 2, y: (300 - img.height * photoBase) / 2 };
+    document.getElementById("photoScale").value = 100;
+    document.getElementById("photoEditor").style.display = "block";
+    drawPhotoPrev();
+  };
+  img.src = URL.createObjectURL(file);
+});
+function drawPhotoPrev() {
+  if (!photoImg) return;
+  const cv = document.getElementById("photoPrev"), x = cv.getContext("2d");
+  x.fillStyle = "#fff"; x.fillRect(0, 0, 300, 300);
+  const w = photoImg.width * photoBase * photoScale, h = photoImg.height * photoBase * photoScale;
+  x.drawImage(photoImg, photoPos.x, photoPos.y, w, h);
+}
+document.getElementById("photoScale").addEventListener("input", e => { photoScale = e.target.value / 100; drawPhotoPrev(); });
+(function initPhotoDrag() {
+  const cv = document.getElementById("photoPrev");
+  let drag = null;
+  cv.addEventListener("pointerdown", e => { const r = cv.getBoundingClientRect(); drag = { x: e.clientX, y: e.clientY, px: photoPos.x, py: photoPos.y, rw: r.width }; });
+  window.addEventListener("pointermove", e => {
+    if (!drag) return;
+    const k = 300 / drag.rw;
+    photoPos.x = drag.px + (e.clientX - drag.x) * k;
+    photoPos.y = drag.py + (e.clientY - drag.y) * k;
+    drawPhotoPrev();
+  });
+  window.addEventListener("pointerup", () => { drag = null; });
+})();
+function applyPhotoTo(idx) {
+  if (!photoImg) return;
+  const out = document.createElement("canvas"); out.width = out.height = 400;
+  const x = out.getContext("2d");
+  x.fillStyle = "#fff"; x.fillRect(0, 0, 400, 400);
+  const k = 400 / 300;
+  x.drawImage(photoImg, photoPos.x * k, photoPos.y * k, photoImg.width * photoBase * photoScale * k, photoImg.height * photoBase * photoScale * k);
+  designs[idx] = { kind: "img", data: out.toDataURL("image/jpeg", 0.85), name: "写真" };
+  sndPush(); renderDesignUI(); renderCube(null);
+}
+/* drawing editor */
+let drawTool = "pen", drawColor = "#d23b2e", drawing = false, lastPt = null;
+const DRAW_COLORS = ["#d23b2e", "#e07b2a", "#f2b705", "#2e7d4f", "#2a7f7f", "#3b5bdb", "#e5537a", "#2c2620", "#ffffff"];
+function initDraw() {
+  const cv = document.getElementById("drawCanvas"), x = cv.getContext("2d");
+  x.fillStyle = "#fff"; x.fillRect(0, 0, 400, 400);
+  document.getElementById("drawColors").innerHTML = DRAW_COLORS.map(c =>
+    `<button onclick="pickColor('${c}')" style="width:36px;height:36px;border-radius:50%;background:${c};border:3px solid ${c === drawColor ? "#2c2620" : "#ddd"};margin-right:5px" aria-label="色"></button>`).join("");
+  const pt = e => { const r = cv.getBoundingClientRect(); return { x: (e.clientX - r.left) * 400 / r.width, y: (e.clientY - r.top) * 400 / r.height }; };
+  cv.addEventListener("pointerdown", e => { drawing = true; lastPt = pt(e); drawDot(lastPt); });
+  window.addEventListener("pointermove", e => {
+    if (!drawing) return;
+    const p = pt(e), x2 = cv.getContext("2d");
+    x2.strokeStyle = drawTool === "eraser" ? "#ffffff" : drawColor;
+    x2.lineWidth = drawTool === "eraser" ? 26 : 9; x2.lineCap = "round"; x2.lineJoin = "round";
+    x2.beginPath(); x2.moveTo(lastPt.x, lastPt.y); x2.lineTo(p.x, p.y); x2.stroke();
+    lastPt = p;
+  });
+  window.addEventListener("pointerup", () => { drawing = false; });
+}
+function drawDot(p) {
+  const x = document.getElementById("drawCanvas").getContext("2d");
+  x.fillStyle = drawTool === "eraser" ? "#ffffff" : drawColor;
+  x.beginPath(); x.arc(p.x, p.y, drawTool === "eraser" ? 13 : 4.5, 0, Math.PI * 2); x.fill();
+}
+function pickColor(c) { drawColor = c; drawTool = "pen"; initDrawColorsOnly(); }
+function initDrawColorsOnly() {
+  document.getElementById("drawColors").innerHTML = DRAW_COLORS.map(c =>
+    `<button onclick="pickColor('${c}')" style="width:36px;height:36px;border-radius:50%;background:${c};border:3px solid ${c === drawColor ? "#2c2620" : "#ddd"};margin-right:5px" aria-label="色"></button>`).join("");
+}
+function setDrawTool(t) { drawTool = t; sndTap(); }
+function stampDraw(kind) {
+  const x = document.getElementById("drawCanvas").getContext("2d");
+  x.fillStyle = drawColor; x.strokeStyle = drawColor;
+  x.save(); x.translate(200, 200);
+  if (kind === "circle") { x.beginPath(); x.arc(0, 0, 74, 0, Math.PI * 2); x.fill(); }
+  else if (kind === "heart") { x.beginPath(); x.moveTo(0, 66); x.bezierCurveTo(-84, 22, -66, -52, -28, -52); x.bezierCurveTo(-8, -52, 0, -38, 0, -26); x.bezierCurveTo(0, -38, 8, -52, 28, -52); x.bezierCurveTo(66, -52, 84, 22, 0, 66); x.fill(); }
+  else { x.beginPath(); const pts = []; for (let i = 0; i < 10; i++) { const r = i % 2 ? 34 : 84, a = -Math.PI / 2 + i * Math.PI / 5; pts.push([r * Math.cos(a), r * Math.sin(a)]); } x.moveTo(pts[0][0], pts[0][1]); pts.slice(1).forEach(p => x.lineTo(p[0], p[1])); x.closePath(); x.fill(); }
+  x.restore(); sndTap();
+}
+function drawTextNow() {
+  const t = document.getElementById("drawText").value.trim(); if (!t) return;
+  const x = document.getElementById("drawCanvas").getContext("2d");
+  x.fillStyle = drawColor; x.font = "900 92px sans-serif"; x.textAlign = "center"; x.textBaseline = "middle";
+  x.fillText(t, 200, 208); sndTap();
+}
+function clearDraw() {
+  const x = document.getElementById("drawCanvas").getContext("2d");
+  x.fillStyle = "#fff"; x.fillRect(0, 0, 400, 400); sndTap();
+}
+function applyDrawTo(idx) {
+  const cv = document.getElementById("drawCanvas");
+  designs[idx] = { kind: "img", data: cv.toDataURL("image/png"), name: "描いた絵" };
+  sndPush(); renderDesignUI(); renderCube(null);
+}
+/* save slots */
+const SLOT_KEY = "egawaru-cube-slots-v1";
+function loadSlots() { try { return JSON.parse(localStorage.getItem(SLOT_KEY) || "[]"); } catch (e) { return []; } }
+function saveSlot() {
+  const name = document.getElementById("slotName").value.trim() || "無題";
+  const slots = loadSlots();
+  slots.push({ name, designs: JSON.parse(JSON.stringify(designs)), arrangement: JSON.parse(JSON.stringify(arrangement)) });
+  try { localStorage.setItem(SLOT_KEY, JSON.stringify(slots)); } catch (e) { alert("保存できませんでした（容量がいっぱいの可能性があります）"); return; }
+  document.getElementById("slotName").value = "";
+  sndPush(); renderSlots();
+}
+function renderSlots() {
+  const slots = loadSlots();
+  document.getElementById("slotList").innerHTML = slots.length ? slots.map((s, i) =>
+    `<div class="slotItem"><span style="font-weight:800">${s.name}</span>
+     <span style="width:38px;height:38px;display:inline-block;border:2px solid #8a6b42;border-radius:6px;overflow:hidden">${designHTML(s.designs[0])}</span>
+     <span style="width:38px;height:38px;display:inline-block;border:2px solid #8a6b42;border-radius:6px;overflow:hidden">${designHTML(s.designs[1])}</span>
+     <button class="btn sm" onclick="loadSlot(${i})">読み込む</button>
+     <button class="btn sub sm" onclick="deleteSlot(${i})">消す</button></div>`).join("")
+    : `<p class="small">まだ保存がありません。</p>`;
+}
+function loadSlot(i) {
+  const s = loadSlots()[i]; if (!s) return;
+  designs = JSON.parse(JSON.stringify(s.designs));
+  arrangement = JSON.parse(JSON.stringify(s.arrangement));
+  resetCubeSilent();
+  sndPush(); renderDesignUI(); renderCube(null);
+}
+function deleteSlot(i) {
+  const slots = loadSlots();
+  if (!confirm("「" + slots[i].name + "」を消しますか？")) return;
+  slots.splice(i, 1);
+  try { localStorage.setItem(SLOT_KEY, JSON.stringify(slots)); } catch (e) {}
+  renderSlots();
+}
+function resetCubeSilent() {
+  cube = startState(); history = []; moveCount = 0; startTime = null; stopTimer(); cleared = false; puzzle = null;
+  document.getElementById("clearBanner").classList.remove("on"); tickTimer();
+}
+/* ================= print ================= */
+function printTemplate() {
+  const area = document.getElementById("printArea");
+  const strip = b => `<div class="pstrip">` + arrangement[b].map((d, i) =>
+    `<div class="ppanel"><span class="pnum">${b}${i + 1}</span>${designHTML(designs[d])}${i === 3 ? `<span style="position:absolute;left:0;right:0;bottom:0;height:10mm;background:rgba(42,127,127,.25);font-size:8.5pt;display:flex;align-items:center;justify-content:center;font-weight:700">ここにテープ</span>` : ""}</div>`).join("") + `</div>`;
+  area.innerHTML = `
+  <div style="width:190mm;margin:0 auto;padding-top:5mm;font-family:sans-serif;color:#000">
+    <div style="display:flex;align-items:center;gap:6mm">
+      <div style="font-size:13pt;font-weight:900">絵が変わるキューブ 型紙（紙工作用・1辺58mm）</div>
+      <div style="display:flex;align-items:center;gap:2mm"><div style="width:50mm;border-top:1.2mm solid #333"></div><span style="font-size:9pt">5cm</span></div>
+    </div>
+    <div style="font-size:9pt;margin:1.5mm 0 3mm">帯は上から順が、記事の「左→右」と同じ順番です。点線で切り、絵の面を外にして輪にし、3本を組み合わせます。</div>
+    <div style="display:flex;gap:4mm;justify-content:center">${["a", "b", "c"].map(strip).join("")}</div>
+  </div>`;
+  window.print();
+}
+/* ================= boot ================= */
+playCubeEl = buildCube("playStage");
+titleCubeEl = buildCube("titleStage");
+renderPairs();
+renderDesignUI();
+renderSlots();
+initDraw();
+renderCube(null);
+tickTimer();
+applyView();
+spinLoop();
+</script>
+</body>
+</html>
